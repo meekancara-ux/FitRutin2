@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ritmo × FitM — Rutinas, Entrenamiento y Comidas</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- React 18 & Babel Standalone (permite correr JSX directamente en cualquier navegador) -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Lucide Icons (UMD) -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    // Helper para renderizar íconos de Lucide en modo standalone
+    function Icon({ name, className = 'w-4 h-4' }) {
+      const ref = React.useRef(null);
+      useEffect(() => {
+        if (ref.current && window.lucide && window.lucide.icons[name]) {
+          const svg = window.lucide.createElement(window.lucide.icons[name]);
+          svg.setAttribute('class', className);
+          ref.current.innerHTML = '';
+          ref.current.appendChild(svg);
+        }
+      }, [name, className]);
+      return <span ref={ref} className="inline-flex items-center justify-center shrink-0" />;
+    }
+
+    // =========================================================================
+    // 1. CONSTANTES, TEMAS Y MOTOR DE REGLAS
+    // =========================================================================
+    const EXERCISE_ALTERNATIVES = {
+      Pecho: ['Press con mancuernas en banco plano', 'Fondos en paralelas', 'Aperturas en polea'],
+      Espalda: ['Remo con mancuerna', 'Jalón al pecho en polea', 'Remo en máquina'],
+      Pierna: ['Prensa de piernas', 'Zancadas con mancuernas', 'Sentadilla búlgara'],
+      Hombro: ['Press militar con mancuernas', 'Elevaciones laterales', 'Press en máquina'],
+      Brazo: ['Curl con mancuernas', 'Extensión en polea', 'Curl martillo']
+    };
+
+    const ACCENT_THEMES = {
+      emerald: { label: 'Esmeralda', bg: 'bg-emerald-500', bgHover: 'hover:bg-emerald-400', bgSoft: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/40', ring: 'ring-emerald-500' },
+      indigo: { label: 'Índigo', bg: 'bg-indigo-500', bgHover: 'hover:bg-indigo-400', bgSoft: 'bg-indigo-500/15', text: 'text-indigo-400', border: 'border-indigo-500/40', ring: 'ring-indigo-500' },
+      sky: { label: 'Cielo', bg: 'bg-sky-500', bgHover: 'hover:bg-sky-400', bgSoft: 'bg-sky-500/15', text: 'text-sky-400', border: 'border-sky-500/40', ring: 'ring-sky-500' },
+      amber: { label: 'Ámbar', bg: 'bg-amber-500', bgHover: 'hover:bg-amber-400', bgSoft: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/40', ring: 'ring-amber-500' }
+    };
+
+    const DAYS_OF_WEEK = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const MEAL_TYPES = ['Desayuno', 'Almuerzo', 'Cena', 'Snack'];
+    const MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+    const DEFAULT_ROUTINES = [
+      { id: 'r1', name: 'Bloque de Trabajo Profundo (90 min)', category: 'Productividad', time: '09:00', note: 'Ref: Deep Work (Cal Newport)' },
+      { id: 'r2', name: 'Entrenamiento FitM / Ejercicio', category: 'Salud', time: '07:30', note: 'Ref: OMS 30 min diarios' },
+      { id: 'r3', name: 'Lectura o aprendizaje', category: 'Aprendizaje', time: '20:30', note: 'Ref: Regla de las 5 horas' },
+      { id: 'r4', name: 'Planificar comidas y día siguiente', category: 'Bienestar', time: '21:15', note: 'Ref: Método Bullet Journal' }
+    ];
+
+    const WEB_REFERENCES = [
+      {
+        title: 'James Clear - Hábitos Atómicos',
+        url: 'https://jamesclear.com/atomic-habits',
+        domain: 'jamesclear.com',
+        category: 'Bienestar',
+        desc: 'Sistema basado en mejoras del 1% diario y seguimiento de hábitos sin romper la cadena.',
+        routines: [
+          { name: 'Regla de los 2 minutos (Iniciar hábito)', category: 'Bienestar', time: '08:00', note: 'Ref: jamesclear.com' },
+          { name: 'Revisión de progreso nocturna', category: 'Productividad', time: '21:00', note: 'Ref: jamesclear.com' }
+        ]
+      },
+      {
+        title: 'Todoist - Plantillas de Rutina',
+        url: 'https://todoist.com/es/templates',
+        domain: 'todoist.com',
+        category: 'Productividad',
+        desc: 'Colección de plantillas gratuitas para revisión semanal (GTD), control de proyectos y metas.',
+        routines: [
+          { name: 'Revisión semanal GTD (Inbox a 0)', category: 'Productividad', time: '18:00', note: 'Ref: todoist.com' },
+          { name: 'Definir Top 3 prioridades del día', category: 'Productividad', time: '08:30', note: 'Ref: todoist.com' }
+        ]
+      },
+      {
+        title: 'Notion - Habit Trackers',
+        url: 'https://www.notion.so/templates/category/habit-tracking',
+        domain: 'notion.so',
+        category: 'Aprendizaje',
+        desc: 'Tableros visuales y bases de datos para registrar metas mensuales y rachas personales.',
+        routines: [
+          { name: 'Registro de gastos diarios', category: 'Finanzas', time: '20:00', note: 'Ref: notion.so' },
+          { name: 'Práctica de idioma (20 min)', category: 'Aprendizaje', time: '19:00', note: 'Ref: notion.so' }
+        ]
+      },
+      {
+        title: 'Pomofocus - Técnica Pomodoro',
+        url: 'https://pomofocus.io/',
+        domain: 'pomofocus.io',
+        category: 'Productividad',
+        desc: 'Temporizador web basado en intervalos de 25 minutos de enfoque y 5 minutos de descanso.',
+        routines: [{ name: '4 ciclos Pomodoro en tarea clave', category: 'Productividad', time: '10:00', note: 'Ref: pomofocus.io' }]
+      },
+      {
+        title: 'Habitica - Hábitos Gamificados',
+        url: 'https://habitica.com/',
+        domain: 'habitica.com',
+        category: 'Salud',
+        desc: 'Plataforma web que convierte tus rutinas semanales y mensuales en un juego de rol.',
+        routines: [
+          { name: 'Tomar 2 litros de agua', category: 'Salud', time: '12:00', note: 'Ref: habitica.com' },
+          { name: 'Estiramientos de espalda', category: 'Salud', time: '16:00', note: 'Ref: habitica.com' }
+        ]
+      },
+      {
+        title: 'Cal Newport - Time Blocking',
+        url: 'https://calnewport.com/blog/',
+        domain: 'calnewport.com',
+        category: 'Productividad',
+        desc: 'Artículos sobre cómo asignar bloques específicos del día a cada tarea en lugar de listas infinitas.',
+        routines: [{ name: 'Desconexión digital (1h antes de dormir)', category: 'Bienestar', time: '22:00', note: 'Ref: calnewport.com' }]
+      }
+    ];
+
+    function formatDateKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getStartOfWeek(date) {
+      const d = new Date(date);
+      const day = d.getDay();
+      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+      return new Date(d.setDate(diff));
+    }
+
+    function runAdjustmentEngine(exercises, mode, busyExerciseId = null, fatigueDropPct = 10) {
+      if (mode === 'POCO_TIEMPO') {
+        const updated = exercises.map((ex) => {
+          const newRest = Math.max(30, Math.round(ex.restSeconds * 0.8));
+          const newSets = !ex.isCompound && ex.sets.length > 1 ? ex.sets.slice(0, -1) : ex.sets;
+          return { ...ex, restSeconds: newRest, sets: newSets };
+        });
+        return { mode, label: 'Poco tiempo (30-45 min)', reason: 'Descansos reducidos 20% y 1 serie menos en accesorios manteniendo intensidad.', updatedExercises: updated };
+      }
+      if (mode === 'FATIGA_ALTA') {
+        const factor = 1 - fatigueDropPct / 100;
+        const updated = exercises.map((ex) => {
+          const reducedWeight = Math.max(0, Math.round(ex.targetWeight * factor * 2) / 2);
+          return { ...ex, targetWeight: reducedWeight, sets: ex.sets.map((s) => (s.completed ? s : { ...s, weight: reducedWeight })) };
+        });
+        return { mode, label: 'Fatiga alta / RPE alto', reason: `Carga reducida en ${fatigueDropPct}% en series pendientes.`, updatedExercises: updated };
+      }
+      if (mode === 'EQUIPO_OCUPADO' && busyExerciseId) {
+        const target = exercises.find((e) => e.id === busyExerciseId);
+        const pool = EXERCISE_ALTERNATIVES[target?.muscle] || ['Alternativa equivalente libre'];
+        const substitute = pool.find((name) => name !== target?.name) || pool[0];
+        const updated = exercises.map((ex) => (ex.id === busyExerciseId ? { ...ex, name: substitute } : ex));
+        return { mode, label: 'Equipo ocupado', reason: `"${target?.name || 'Ejercicio'}" sustituido por "${substitute}".`, updatedExercises: updated };
+      }
+      return null;
+    }
+
+    function useLocalState(key, initialValue) {
+      const [state, setState] = useState(() => {
+        try {
+          const saved = localStorage.getItem(key);
+          return saved ? JSON.parse(saved) : initialValue;
+        } catch {
+          return initialValue;
+        }
+      });
+      useEffect(() => {
+        try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
+      }, [key, state]);
+      return [state, setState];
+    }
+
+    // =========================================================================
+    // 2. APLICACIÓN PRINCIPAL
+    // =========================================================================
+    function App() {
+      const [activeTab, setActiveTab] = useLocalState('rfm_active_tab', 'rutinas');
+      const [toast, setToast] = useState(null);
+
+      // Ajustes globales
+      const [accentKey, setAccentKey] = useLocalState('rfm_accent', 'emerald');
+      const [weightUnit, setWeightUnit] = useLocalState('rfm_unit', 'kg');
+      const [effortScale, setEffortScale] = useLocalState('rfm_scale', 'RPE');
+      const [defaultRest, setDefaultRest] = useLocalState('rfm_rest', 90);
+      const [autoStartTimer, setAutoStartTimer] = useLocalState('rfm_autotimer', true);
+      const [showEffortCol, setShowEffortCol] = useLocalState('rfm_showeffort', true);
+      const [fatigueDropPct, setFatigueDropPct] = useLocalState('rfm_fatiguedrop', 10);
+      const [calorieGoal, setCalorieGoal] = useLocalState('rfm_calgoal', 2200);
+      const [proteinGoal, setProteinGoal] = useLocalState('rfm_protgoal', 150);
+      const [waterGoal, setWaterGoal] = useLocalState('rfm_watergoal', 8);
+
+      const accent = ACCENT_THEMES[accentKey] || ACCENT_THEMES.emerald;
+      const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
+
+      // Estado Rutinas
+      const [routineSubTab, setRoutineSubTab] = useState('semanal');
+      const [routines, setRoutines] = useLocalState('rfm_routines', DEFAULT_ROUTINES);
+      const [routineLogs, setRoutineLogs] = useLocalState('rfm_routine_logs', {});
+      const [currentDate, setCurrentDate] = useState(new Date());
+      const [viewMonth, setViewMonth] = useState(new Date().getMonth());
+      const [viewYear, setViewYear] = useState(new Date().getFullYear());
+      const [showRoutineModal, setShowRoutineModal] = useState(false);
+      const [newRoutine, setNewRoutine] = useState({ name: '', category: 'Productividad', time: '08:00', note: '' });
+
+      // Estado FitM
+      const [selectedDay, setSelectedDay] = useState('Lun');
+      const [dayFocus] = useLocalState('rfm_dayfocus', { Lun: 'Empuje', Mar: 'Tirón', Mié: 'Pierna', Jue: 'Empuje', Vie: 'Tirón', Sáb: 'Full Body', Dom: 'Descanso' });
+      const [exercises, setExercises] = useLocalState('rfm_exercises', []);
+      const [adjustmentEvents, setAdjustmentEvents] = useLocalState('rfm_adj_events', []);
+      const [muscleGroups] = useLocalState('rfm_muscles', ['Pecho', 'Espalda', 'Pierna', 'Hombro', 'Brazo']);
+      const [pendingAdjustment, setPendingAdjustment] = useState(null);
+      const [showBusyPicker, setShowBusyPicker] = useState(false);
+      const [timerSeconds, setTimerSeconds] = useState(defaultRest);
+      const [timerRunning, setTimerRunning] = useState(false);
+      const [newEx, setNewEx] = useState({ name: '', muscle: 'Pecho', day: 'Lun', weight: 20, reps: '8-12', sets: 3, rest: 90, isCompound: true });
+
+      useEffect(() => {
+        if (!timerRunning) return;
+        const id = setInterval(() => {
+          setTimerSeconds((prev) => {
+            if (prev <= 1) { setTimerRunning(false); showToast('Descanso terminado. ¡Siguiente serie!'); return 0; }
+            return prev - 1;
+          });
+        }, 1000);
+        return () => clearInterval(id);
+      }, [timerRunning]);
+
+      const formatTime = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+
+      // Estado Comidas
+      const [mealDateKey, setMealDateKey] = useState(formatDateKey(new Date()));
+      const [meals, setMeals] = useLocalState('rfm_meals', {});
+      const [waterLogs, setWaterLogs] = useLocalState('rfm_water', {});
+      const [newMeal, setNewMeal] = useState({ type: 'Desayuno', name: '', kcal: 450, protein: 25, time: '08:30' });
+
+      const todayMeals = useMemo(() => meals[mealDateKey] || [], [meals, mealDateKey]);
+      const todayWater = waterLogs[mealDateKey] || 0;
+      const mealTotals = useMemo(() => todayMeals.reduce((acc, m) => ({ kcal: acc.kcal + (Number(m.kcal) || 0), protein: acc.protein + (Number(m.protein) || 0) }), { kcal: 0, protein: 0 }), [todayMeals]);
+
+      // Cálculos Rutinas
+      const todayKey = formatDateKey(new Date());
+      const weekDays = useMemo(() => {
+        const monday = getStartOfWeek(currentDate);
+        return Array.from({ length: 7 }, (_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); return d; });
+      }, [currentDate]);
+
+      const monthDays = useMemo(() => {
+        const firstDay = new Date(viewYear, viewMonth, 1);
+        const lastDay = new Date(viewYear, viewMonth + 1, 0);
+        const startOffset = (firstDay.getDay() + 6) % 7;
+        const cells = [];
+        for (let i = 0; i < startOffset; i++) cells.push(null);
+        for (let d = 1; d <= lastDay.getDate(); d++) cells.push(new Date(viewYear, viewMonth, d));
+        return cells;
+      }, [viewMonth, viewYear]);
+
+      const routineStats = useMemo(() => {
+        const total = routines.length;
+        const doneToday = (routineLogs[todayKey] || []).filter((id) => routines.some((r) => r.id === id)).length;
+        let weekDone = 0;
+        weekDays.forEach((d) => { weekDone += (routineLogs[formatDateKey(d)] || []).filter((id) => routines.some((r) => r.id === id)).length; });
+        return { total, doneToday, weekPct: total * 7 > 0 ? Math.round((weekDone / (total * 7)) * 100) : 0 };
+      }, [routines, routineLogs, todayKey, weekDays]);
+
+      const toggleRoutineLog = (routineId, dateKey) => {
+        setRoutineLogs((prev) => {
+          const list = prev[dateKey] ? [...prev[dateKey]] : [];
+          const idx = list.indexOf(routineId);
+          if (idx > -1) list.splice(idx, 1); else list.push(routineId);
+          return { ...prev, [dateKey]: list };
+        });
+      };
+
+      const addRoutine = (e) => {
+        e.preventDefault();
+        if (!newRoutine.name.trim()) return;
+        setRoutines((prev) => [...prev, { id: `r_${Date.now()}`, ...newRoutine, name: newRoutine.name.trim() }]);
+        setNewRoutine({ name: '', category: 'Productividad', time: '08:00', note: '' });
+        setShowRoutineModal(false);
+        showToast('Rutina agregada con éxito.');
+      };
+
+      const removeRoutine = (id) => { setRoutines((prev) => prev.filter((r) => r.id !== id)); showToast('Rutina eliminada.'); };
+
+      const addSuggestedRoutine = (rt) => {
+        if (routines.some((r) => r.name.toLowerCase() === rt.name.toLowerCase())) { showToast('Esta rutina ya está en tu lista.'); return; }
+        setRoutines((prev) => [...prev, { id: `r_${Date.now()}`, ...rt }]);
+        showToast(`"${rt.name}" agregada a tu semana.`);
+      };
+
+      const shiftWeek = (deltaDays) => { const next = new Date(currentDate); next.setDate(next.getDate() + deltaDays); setCurrentDate(next); };
+      const shiftMonth = (delta) => {
+        let m = viewMonth + delta, y = viewYear;
+        if (m < 0) { m = 11; y -= 1; } else if (m > 11) { m = 0; y += 1; }
+        setViewMonth(m); setViewYear(y);
+      };
+
+      // Cálculos FitM
+      const dayExercises = useMemo(() => exercises.filter((ex) => (ex.day || 'Lun') === selectedDay), [exercises, selectedDay]);
+      const groupedDayExercises = useMemo(() => {
+        const map = {};
+        dayExercises.forEach((ex) => { const g = ex.muscle || 'Otros'; if (!map[g]) map[g] = []; map[g].push(ex); });
+        return Object.entries(map);
+      }, [dayExercises]);
+
+      const sessionStats = useMemo(() => {
+        let totalSets = 0, completedSets = 0, totalVolume = 0;
+        dayExercises.forEach((ex) => ex.sets.forEach((s) => {
+          totalSets += 1;
+          if (s.completed) { completedSets += 1; totalVolume += (Number(s.weight) || 0) * (Number(s.reps) || 0); }
+        }));
+        return { totalSets, completedSets, totalVolume };
+      }, [dayExercises]);
+
+      const addExercise = (e) => {
+        e.preventDefault();
+        if (!newEx.name.trim()) return;
+        const id = `ex-${Date.now()}`;
+        const setsCount = Math.max(1, Number(newEx.sets) || 3);
+        const weightNum = Math.max(0, Number(newEx.weight) || 0);
+        setExercises((prev) => [...prev, {
+          id, name: newEx.name.trim(), muscle: newEx.muscle, day: newEx.day,
+          pattern: newEx.isCompound ? 'Compuesto' : 'Aislamiento', isCompound: newEx.isCompound,
+          targetReps: newEx.reps.trim() || '8-12', targetWeight: weightNum,
+          restSeconds: Math.max(30, Number(newEx.rest) || defaultRest),
+          sets: Array.from({ length: setsCount }, (_, i) => ({ id: `${id}-s-${i}`, weight: weightNum, reps: 0, rpe: effortScale === 'RPE' ? 7 : 2, completed: false }))
+        }]);
+        setNewEx((prev) => ({ ...prev, name: '' }));
+        setSelectedDay(newEx.day);
+        showToast(`Ejercicio agregado a ${newEx.day}.`);
+      };
+
+      const removeExercise = (exId) => { setExercises((prev) => prev.filter((ex) => ex.id !== exId)); showToast('Ejercicio eliminado.'); };
+
+      const toggleSetComplete = (exId, setId, restSeconds) => {
+        setExercises((prev) => prev.map((ex) => ex.id === exId ? {
+          ...ex,
+          sets: ex.sets.map((s) => {
+            if (s.id !== setId) return s;
+            const next = !s.completed;
+            if (next && autoStartTimer) { setTimerSeconds(restSeconds || defaultRest); setTimerRunning(true); }
+            return { ...s, completed: next };
+          })
+        } : ex));
+      };
+
+      const updateSetField = (exId, setId, field, value) => {
+        setExercises((prev) => prev.map((ex) => ex.id === exId ? {
+          ...ex,
+          sets: ex.sets.map((s) => (s.id === setId ? { ...s, [field]: Number(value) || 0 } : s))
+        } : ex));
+      };
+
+      const addSetToExercise = (exId) => {
+        setExercises((prev) => prev.map((ex) => {
+          if (ex.id !== exId) return ex;
+          const last = ex.sets[ex.sets.length - 1];
+          return { ...ex, sets: [...ex.sets, { id: `${ex.id}-s-${Date.now()}`, weight: last ? last.weight : ex.targetWeight, reps: last ? last.reps : 0, rpe: effortScale === 'RPE' ? 7 : 2, completed: false }] };
+        }));
+      };
+
+      const triggerAdjustmentPreview = (mode, busyExerciseId = null) => {
+        if (dayExercises.length === 0) { showToast(`Agrega ejercicios en ${selectedDay} primero.`); return; }
+        const result = runAdjustmentEngine(dayExercises, mode, busyExerciseId, fatigueDropPct);
+        if (result) { setPendingAdjustment(result); setShowBusyPicker(false); }
+      };
+
+      const applyAdjustment = () => {
+        if (!pendingAdjustment) return;
+        const map = new Map(pendingAdjustment.updatedExercises.map((e) => [e.id, e]));
+        setExercises((prev) => prev.map((ex) => map.get(ex.id) || ex));
+        const now = new Date();
+        const timestamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        setAdjustmentEvents((prev) => [{ id: `ev-${Date.now()}`, label: pendingAdjustment.label, reason: pendingAdjustment.reason, timestamp }, ...prev]);
+        setPendingAdjustment(null);
+        showToast('Ajuste dinámico aplicado.');
+      };
+
+      // Acciones Comidas
+      const addMeal = (e) => {
+        e.preventDefault();
+        if (!newMeal.name.trim()) return;
+        const entry = { id: `m_${Date.now()}`, type: newMeal.type, name: newMeal.name.trim(), kcal: Math.max(0, Number(newMeal.kcal) || 0), protein: Math.max(0, Number(newMeal.protein) || 0), time: newMeal.time || '12:00' };
+        setMeals((prev) => ({ ...prev, [mealDateKey]: [...(prev[mealDateKey] || []), entry] }));
+        setNewMeal((prev) => ({ ...prev, name: '' }));
+        showToast(`Comida agregada a ${entry.type}.`);
+      };
+
+      const removeMeal = (mealId) => { setMeals((prev) => ({ ...prev, [mealDateKey]: (prev[mealDateKey] || []).filter((m) => m.id !== mealId) })); showToast('Comida eliminada.'); };
+      const changeWater = (delta) => { setWaterLogs((prev) => ({ ...prev, [mealDateKey]: Math.max(0, (prev[mealDateKey] || 0) + delta) })); };
+
+      const getCategoryBadge = (cat) => {
+        const map = {
+          Salud: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          Productividad: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+          Aprendizaje: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+          Bienestar: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+          Finanzas: 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+        };
+        return map[cat] || 'bg-zinc-800 text-zinc-300 border-zinc-700';
+      };
+
+      const kcalPct = Math.min(100, calorieGoal > 0 ? Math.round((mealTotals.kcal / calorieGoal) * 100) : 0);
+      const protPct = Math.min(100, proteinGoal > 0 ? Math.round((mealTotals.protein / proteinGoal) * 100) : 0);
+      const waterPct = Math.min(100, waterGoal > 0 ? Math.round((todayWater / waterGoal) * 100) : 0);
+
+      const resetAllData = () => {
+        localStorage.clear();
+        setRoutines(DEFAULT_ROUTINES);
+        setRoutineLogs({});
+        setExercises([]);
+        setAdjustmentEvents([]);
+        setMeals({});
+        setWaterLogs({});
+        showToast('Todos los datos locales fueron reiniciados.');
+      };
+
+      return (
+        <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-24">
+          <header className="sticky top-0 z-30 bg-zinc-950/90 backdrop-blur border-b border-zinc-800">
+            <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className={`w-9 h-9 rounded-xl ${accent.bgSoft} border ${accent.border} flex items-center justify-center ${accent.text}`}>
+                  <Icon name="Zap" className="w-5 h-5" />
+                </div>
+                <div>
+                  <h1 className="text-sm sm:text-base font-bold tracking-tight leading-none">
+                    Ritmo <span className={accent.text}>× FitM</span>
+                  </h1>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">Rutinas · Entrenamiento · Comidas</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('ajustes')}
+                className="h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 flex items-center gap-1.5 hover:text-zinc-100"
+              >
+                <Icon name="Settings" className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{weightUnit.toUpperCase()} · {effortScale}</span>
+              </button>
+            </div>
+          </header>
+
+          {toast && (
+            <div className={`fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-zinc-900 border ${accent.border} ${accent.text} text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl`}>
+              {toast}
+            </div>
+          )}
+
+          {showRoutineModal && (
+            <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="w-full max-w-md bg-zinc-900 border border-zinc-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold">Nueva Rutina</h3>
+                  <button type="button" onClick={() => setShowRoutineModal(false)} className="text-zinc-400 hover:text-zinc-200"><Icon name="X" className="w-5 h-5" /></button>
+                </div>
+                <form onSubmit={addRoutine} className="space-y-3">
+                  <input type="text" required placeholder="Ej. Leer 20 páginas, Meditar..." value={newRoutine.name} onChange={(e) => setNewRoutine((p) => ({ ...p, name: e.target.value }))} className="w-full h-11 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-sm" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={newRoutine.category} onChange={(e) => setNewRoutine((p) => ({ ...p, category: e.target.value }))} className="h-11 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-sm">
+                      {['Productividad', 'Salud', 'Aprendizaje', 'Bienestar', 'Finanzas'].map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <input type="time" value={newRoutine.time} onChange={(e) => setNewRoutine((p) => ({ ...p, time: e.target.value }))} className="h-11 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-sm" />
+                  </div>
+                  <input type="text" placeholder="Nota o referencia (opcional)" value={newRoutine.note} onChange={(e) => setNewRoutine((p) => ({ ...p, note: e.target.value }))} className="w-full h-11 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-sm" />
+                  <div className="flex gap-2 pt-2">
+                    <button type="button" onClick={() => setShowRoutineModal(false)} className="flex-1 h-11 rounded-xl bg-zinc-800 text-xs font-bold text-zinc-300">Cancelar</button>
+                    <button type="submit" className={`flex-1 h-11 rounded-xl ${accent.bg} ${accent.bgHover} text-zinc-950 text-xs font-bold`}>Guardar Rutina</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {pendingAdjustment && (
+            <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="w-full max-w-md bg-zinc-900 border border-zinc-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className={`text-[10px] font-bold uppercase tracking-wider ${accent.text}`}>Vista previa de ajuste</span>
+                    <h3 className="text-base font-bold mt-0.5">{pendingAdjustment.label}</h3>
+                  </div>
+                  <button type="button" onClick={() => setPendingAdjustment(null)} className="text-zinc-400 hover:text-zinc-200"><Icon name="X" className="w-5 h-5" /></button>
+                </div>
+                <p className="text-sm text-zinc-300">{pendingAdjustment.reason}</p>
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={() => setPendingAdjustment(null)} className="flex-1 h-11 rounded-xl bg-zinc-800 text-xs font-bold text-zinc-200">Cancelar</button>
+                  <button type="button" onClick={applyAdjustment} className={`flex-1 h-11 rounded-xl ${accent.bg} ${accent.bgHover} text-xs font-bold text-zinc-950`}>Aplicar ajuste</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showBusyPicker && (
+            <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="w-full max-w-md bg-zinc-900 border border-zinc-700 rounded-2xl p-5 space-y-3 shadow-2xl">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold">¿Qué ejercicio está ocupado?</h3>
+                  <button type="button" onClick={() => setShowBusyPicker(false)} className="text-zinc-400 hover:text-zinc-200"><Icon name="X" className="w-5 h-5" /></button>
+                </div>
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {dayExercises.map((ex) => (
+                    <button key={ex.id} type="button" onClick={() => triggerAdjustmentPreview('EQUIPO_OCUPADO', ex.id)} className="w-full text-left p-3 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-600 flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-semibold">{ex.name}</p>
+                        <p className="text-[11px] text-zinc-400">{ex.muscle}</p>
+                      </div>
+                      <Icon name="RefreshCw" className={`w-4 h-4 ${accent.text}`} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <main className="max-w-4xl mx-auto px-4 py-4 space-y-4">
+            <section className="grid grid-cols-3 gap-2.5">
+              <button type="button" onClick={() => setActiveTab('rutinas')} className={`text-left bg-zinc-900 border ${activeTab === 'rutinas' ? accent.border : 'border-zinc-800'} rounded-2xl p-3`}>
+                <span className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1"><Icon name="ListTodo" className={`w-3.5 h-3.5 ${accent.text}`} /> Rutinas</span>
+                <p className="text-xl font-black tabular-nums mt-1">{routineStats.doneToday}<span className="text-xs text-zinc-500 font-semibold">/{routineStats.total}</span></p>
+                <p className="text-[10px] text-zinc-500 mt-0.5">{routineStats.weekPct}% semanal</p>
+              </button>
+              <button type="button" onClick={() => setActiveTab('gym')} className={`text-left bg-zinc-900 border ${activeTab === 'gym' ? accent.border : 'border-zinc-800'} rounded-2xl p-3`}>
+                <span className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1"><Icon name="Dumbbell" className="w-3.5 h-3.5 text-sky-400" /> FitM</span>
+                <p className="text-xl font-black tabular-nums mt-1">{sessionStats.completedSets}<span className="text-xs text-zinc-500 font-semibold">/{sessionStats.totalSets}</span></p>
+                <p className="text-[10px] text-zinc-500 mt-0.5">{sessionStats.totalVolume} {weightUnit}</p>
+              </button>
+              <button type="button" onClick={() => setActiveTab('comidas')} className={`text-left bg-zinc-900 border ${activeTab === 'comidas' ? accent.border : 'border-zinc-800'} rounded-2xl p-3`}>
+                <span className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1"><Icon name="Flame" className="w-3.5 h-3.5 text-amber-400" /> Calorías</span>
+                <p className="text-xl font-black tabular-nums mt-1">{mealTotals.kcal}</p>
+                <p className="text-[10px] text-zinc-500 mt-0.5">{mealTotals.protein}g · {todayWater}/{waterGoal} vasos</p>
+              </button>
+            </section>
+
+            {/* ======================= TAB: RUTINAS ======================= */}
+            {activeTab === 'rutinas' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+                    {['semanal', 'mensual', 'referencias'].map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setRoutineSubTab(t)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition ${routineSubTab === t ? `${accent.bg} text-zinc-950` : 'text-zinc-400 hover:text-zinc-200'}`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRoutineModal(true)}
+                    className={`h-9 px-3.5 rounded-xl ${accent.bg} ${accent.bgHover} text-zinc-950 text-xs font-bold flex items-center gap-1.5`}
+                  >
+                    <Icon name="Plus" className="w-4 h-4" /> Nueva
+                  </button>
+                </div>
+
+                {routineSubTab === 'semanal' && (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <button type="button" onClick={() => shiftWeek(-7)} className="h-8 w-8 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-center"><Icon name="ChevronLeft" className="w-4 h-4" /></button>
+                      <span className="text-xs font-bold text-zinc-300">
+                        {weekDays[0].getDate()} {MONTH_NAMES[weekDays[0].getMonth()].slice(0,3)} - {weekDays[6].getDate()} {MONTH_NAMES[weekDays[6].getMonth()].slice(0,3)}
+                      </span>
+                      <button type="button" onClick={() => shiftWeek(7)} className="h-8 w-8 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-center"><Icon name="ChevronRight" className="w-4 h-4" /></button>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[520px] text-xs">
+                        <thead>
+                          <tr className="text-zinc-400 border-b border-zinc-800">
+                            <th className="text-left py-2 pr-2 font-semibold">Rutina</th>
+                            {weekDays.map((d, i) => {
+                              const key = formatDateKey(d);
+                              const isToday = key === todayKey;
+                              return (
+                                <th key={key} className={`py-2 px-1 text-center ${isToday ? accent.text : ''}`}>
+                                  <div>{DAYS_OF_WEEK[i]}</div>
+                                  <div className="text-[10px] opacity-80">{d.getDate()}</div>
+                                </th>
+                              );
+                            })}
+                            <th className="py-2 w-8"></th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-800/70">
+                          {routines.map((rt) => (
+                            <tr key={rt.id} className="hover:bg-zinc-800/30">
+                              <td className="py-3 pr-2">
+                                <p className="font-semibold text-zinc-100">{rt.name}</p>
+                                <div className="flex items-center gap-1.5 mt-1">
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] border ${getCategoryBadge(rt.category)}`}>{rt.category}</span>
+                                  <span className="text-[10px] text-zinc-500">{rt.time}</span>
+                                </div>
+                              </td>
+                              {weekDays.map((d) => {
+                                const key = formatDateKey(d);
+                                const done = (routineLogs[key] || []).includes(rt.id);
+                                return (
+                                  <td key={key} className="py-2 px-1 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleRoutineLog(rt.id, key)}
+                                      className={`w-7 h-7 rounded-lg border transition inline-flex items-center justify-center ${done ? `${accent.bg} border-transparent text-zinc-950` : 'bg-zinc-950 border-zinc-800 text-zinc-600 hover:border-zinc-600'}`}
+                                    >
+                                      {done && <Icon name="Check" className="w-4 h-4" />}
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                              <td className="text-right">
+                                <button type="button" onClick={() => removeRoutine(rt.id)} className="text-zinc-500 hover:text-rose-400 p-1"><Icon name="Trash2" className="w-3.5 h-3.5" /></button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {routineSubTab === 'mensual' && (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <button type="button" onClick={() => shiftMonth(-1)} className="h-8 w-8 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-center"><Icon name="ChevronLeft" className="w-4 h-4" /></button>
+                      <span className="text-sm font-bold">{MONTH_NAMES[viewMonth]} {viewYear}</span>
+                      <button type="button" onClick={() => shiftMonth(1)} className="h-8 w-8 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-center"><Icon name="ChevronRight" className="w-4 h-4" /></button>
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold text-zinc-500">
+                      {DAYS_OF_WEEK.map((d) => <div key={d}>{d}</div>)}
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {monthDays.map((d, idx) => {
+                        if (!d) return <div key={`empty-${idx}`} className="h-12" />;
+                        const key = formatDateKey(d);
+                        const doneCount = (routineLogs[key] || []).filter((id) => routines.some((r) => r.id === id)).length;
+                        const pct = routines.length > 0 ? Math.round((doneCount / routines.length) * 100) : 0;
+                        const isToday = key === todayKey;
+                        return (
+                          <div key={key} className={`h-14 rounded-xl border p-1.5 flex flex-col justify-between ${isToday ? accent.border : 'border-zinc-800'} bg-zinc-950`}>
+                            <span className={`text-[10px] font-bold ${isToday ? accent.text : 'text-zinc-400'}`}>{d.getDate()}</span>
+                            <div className="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                              <div className={`h-full ${accent.bg}`} style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {routineSubTab === 'referencias' && (
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {WEB_REFERENCES.map((ref) => (
+                      <div key={ref.title} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-2.5 flex flex-col justify-between">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] border ${getCategoryBadge(ref.category)}`}>{ref.category}</span>
+                            <a href={ref.url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-zinc-400 hover:text-zinc-200 flex items-center gap-1">{ref.domain} <Icon name="ExternalLink" className="w-3 h-3" /></a>
+                          </div>
+                          <h4 className="text-sm font-bold">{ref.title}</h4>
+                          <p className="text-xs text-zinc-400">{ref.desc}</p>
+                        </div>
+                        <div className="space-y-1.5 pt-2 border-t border-zinc-800">
+                          {ref.routines.map((rt) => (
+                            <button
+                              key={rt.name}
+                              type="button"
+                              onClick={() => addSuggestedRoutine(rt)}
+                              className="w-full text-left px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-xs flex items-center justify-between gap-2"
+                            >
+                              <span className="truncate">{rt.name}</span>
+                              <Icon name="PlusCircle" className={`w-4 h-4 ${accent.text} shrink-0`} />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ======================= TAB: FITM (GYM) ======================= */}
+            {activeTab === 'gym' && (
+              <div className="space-y-4">
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {DAYS_OF_WEEK.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => { setSelectedDay(d); setNewEx((p) => ({ ...p, day: d })); }}
+                      className={`px-3.5 py-2 rounded-xl border text-xs font-bold shrink-0 transition ${selectedDay === d ? `${accent.bg} text-zinc-950 border-transparent` : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'}`}
+                    >
+                      {d}
+                      <span className="block text-[9px] font-medium opacity-75">{dayFocus[d]}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-zinc-400">Cronómetro de Descanso</span>
+                    <p className="text-3xl font-black tabular-nums leading-tight">{formatTime(timerSeconds)}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setTimerRunning((r) => !r)} className={`h-10 px-4 rounded-xl ${accent.bg} text-zinc-950 text-xs font-bold flex items-center gap-1.5`}>
+                      <Icon name={timerRunning ? 'Pause' : 'Play'} className="w-4 h-4" /> {timerRunning ? 'Pausar' : 'Iniciar'}
+                    </button>
+                    <button type="button" onClick={() => { setTimerRunning(false); setTimerSeconds(defaultRest); }} className="h-10 w-10 rounded-xl bg-zinc-800 flex items-center justify-center text-zinc-300">
+                      <Icon name="RotateCcw" className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <button type="button" onClick={() => triggerAdjustmentPreview('POCO_TIEMPO')} className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600 text-[11px] font-semibold flex flex-col items-center gap-1">
+                    <Icon name="Clock" className="w-4 h-4 text-amber-400" /> Poco tiempo
+                  </button>
+                  <button type="button" onClick={() => triggerAdjustmentPreview('FATIGA_ALTA')} className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600 text-[11px] font-semibold flex flex-col items-center gap-1">
+                    <Icon name="BatteryWarning" className="w-4 h-4 text-rose-400" /> Fatiga alta
+                  </button>
+                  <button type="button" onClick={() => dayExercises.length ? setShowBusyPicker(true) : showToast('No hay ejercicios en este día.')} className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600 text-[11px] font-semibold flex flex-col items-center gap-1">
+                    <Icon name="RefreshCw" className={`w-4 h-4 ${accent.text}`} /> Equipo ocupado
+                  </button>
+                </div>
+
+                <form onSubmit={addExercise} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+                  <h3 className="text-xs font-bold uppercase text-zinc-400">Agregar ejercicio en {selectedDay}</h3>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    <input type="text" required placeholder="Ej. Press banca con barra" value={newEx.name} onChange={(e) => setNewEx((p) => ({ ...p, name: e.target.value }))} className="h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-sm" />
+                    <select value={newEx.muscle} onChange={(e) => setNewEx((p) => ({ ...p, muscle: e.target.value }))} className="h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-sm">
+                      {muscleGroups.map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    <input type="number" min="0" step="0.5" placeholder={weightUnit} value={newEx.weight} onChange={(e) => setNewEx((p) => ({ ...p, weight: e.target.value }))} className="h-10 px-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-center" />
+                    <input type="text" placeholder="Reps" value={newEx.reps} onChange={(e) => setNewEx((p) => ({ ...p, reps: e.target.value }))} className="h-10 px-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-center" />
+                    <input type="number" min="1" placeholder="Series" value={newEx.sets} onChange={(e) => setNewEx((p) => ({ ...p, sets: e.target.value }))} className="h-10 px-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-center" />
+                    <button type="submit" className={`h-10 rounded-xl ${accent.bg} text-zinc-950 text-xs font-bold`}>Agregar</button>
+                  </div>
+                </form>
+
+                {groupedDayExercises.length === 0 ? (
+                  <div className="bg-zinc-900 border border-dashed border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-500">
+                    No hay ejercicios programados para <strong>{selectedDay}</strong>. Agrega el primero arriba.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {groupedDayExercises.map(([muscle, list]) => (
+                      <div key={muscle} className="space-y-2">
+                        <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 px-1">{muscle}</h4>
+                        {list.map((ex) => (
+                          <div key={ex.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <p className="text-sm font-bold">{ex.name}</p>
+                                <p className="text-[11px] text-zinc-400">Meta: {ex.targetReps} reps · Descanso: {ex.restSeconds}s</p>
+                              </div>
+                              <button type="button" onClick={() => removeExercise(ex.id)} className="text-zinc-500 hover:text-rose-400 p-1"><Icon name="Trash2" className="w-4 h-4" /></button>
+                            </div>
+                            <div className="space-y-1.5">
+                              {ex.sets.map((s, idx) => (
+                                <div key={s.id} className="grid grid-cols-12 gap-1.5 items-center text-xs">
+                                  <span className="col-span-1 font-bold text-zinc-500">{idx + 1}</span>
+                                  <input type="number" step="0.5" value={s.weight} onChange={(e) => updateSetField(ex.id, s.id, 'weight', e.target.value)} className="col-span-3 h-9 px-2 rounded-lg bg-zinc-950 border border-zinc-800 text-center" />
+                                  <input type="number" value={s.reps} onChange={(e) => updateSetField(ex.id, s.id, 'reps', e.target.value)} placeholder="Reps" className="col-span-3 h-9 px-2 rounded-lg bg-zinc-950 border border-zinc-800 text-center" />
+                                  {showEffortCol && (
+                                    <input type="number" value={s.rpe} onChange={(e) => updateSetField(ex.id, s.id, 'rpe', e.target.value)} className="col-span-3 h-9 px-2 rounded-lg bg-zinc-950 border border-zinc-800 text-center" title={effortScale} />
+                                  )}
+                                  <button type="button" onClick={() => toggleSetComplete(ex.id, s.id, ex.restSeconds)} className={`${showEffortCol ? 'col-span-2' : 'col-span-5'} h-9 rounded-lg border flex items-center justify-center transition ${s.completed ? `${accent.bg} text-zinc-950 border-transparent` : 'bg-zinc-950 border-zinc-800 text-zinc-500'}`}>
+                                    <Icon name="Check" className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                            <button type="button" onClick={() => addSetToExercise(ex.id)} className="w-full h-8 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-semibold text-zinc-400 hover:text-zinc-200">+ Añadir serie</button>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {adjustmentEvents.length > 0 && (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-2">
+                    <h4 className="text-[11px] font-bold uppercase text-zinc-400">Historial de ajustes dinámicos</h4>
+                    {adjustmentEvents.slice(0, 4).map((ev) => (
+                      <div key={ev.id} className="text-xs flex items-start justify-between gap-2 border-t border-zinc-800/70 pt-2">
+                        <div>
+                          <span className={`font-semibold ${accent.text}`}>{ev.label}:</span> <span className="text-zinc-300">{ev.reason}</span>
+                        </div>
+                        <span className="text-[10px] text-zinc-500 shrink-0">{ev.timestamp}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ======================= TAB: COMIDAS ======================= */}
+            {activeTab === 'comidas' && (
+              <div className="space-y-4">
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold">Resumen Nutricional</h3>
+                    <input type="date" value={mealDateKey} onChange={(e) => setMealDateKey(e.target.value)} className="h-9 px-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs" />
+                  </div>
+                  <div className="space-y-2.5 text-xs">
+                    <div>
+                      <div className="flex justify-between mb-1"><span>Calorías</span><span className="font-bold">{mealTotals.kcal} / {calorieGoal} kcal</span></div>
+                      <div className="h-2 rounded-full bg-zinc-800 overflow-hidden"><div className="h-full bg-amber-400" style={{ width: `${kcalPct}%` }} /></div>
+                    </div>
+                    <div>
+                      <div className="flex justify-between mb-1"><span>Proteína</span><span className="font-bold">{mealTotals.protein} / {proteinGoal} g</span></div>
+                      <div className="h-2 rounded-full bg-zinc-800 overflow-hidden"><div className={`h-full ${accent.bg}`} style={{ width: `${protPct}%` }} /></div>
+                    </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-zinc-300 font-semibold">Agua ({todayWater} / {waterGoal} vasos)</span>
+                      <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => changeWater(-1)} className="w-8 h-8 rounded-lg bg-zinc-800 font-bold">-</button>
+                        <button type="button" onClick={() => changeWater(1)} className="w-8 h-8 rounded-lg bg-sky-500 text-zinc-950 font-bold">+</button>
+                      </div>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div className="h-full bg-sky-400" style={{ width: `${waterPct}%` }} /></div>
+                  </div>
+                </div>
+
+                <form onSubmit={addMeal} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase text-zinc-400">Registrar comida</h4>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={newMeal.type} onChange={(e) => setNewMeal((p) => ({ ...p, type: e.target.value }))} className="h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-xs">
+                      {MEAL_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                    <input type="time" value={newMeal.time} onChange={(e) => setNewMeal((p) => ({ ...p, time: e.target.value }))} className="h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-xs" />
+                  </div>
+                  <input type="text" required placeholder="Ej. Avena con fruta y proteína" value={newMeal.name} onChange={(e) => setNewMeal((p) => ({ ...p, name: e.target.value }))} className="w-full h-10 px-3 bg-zinc-950 border border-zinc-800 rounded-xl text-sm" />
+                  <div className="grid grid-cols-3 gap-2">
+                    <input type="number" min="0" placeholder="Kcal" value={newMeal.kcal} onChange={(e) => setNewMeal((p) => ({ ...p, kcal: e.target.value }))} className="h-10 px-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-center" />
+                    <input type="number" min="0" placeholder="Prot (g)" value={newMeal.protein} onChange={(e) => setNewMeal((p) => ({ ...p, protein: e.target.value }))} className="h-10 px-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-center" />
+                    <button type="submit" className={`h-10 rounded-xl ${accent.bg} text-zinc-950 text-xs font-bold`}>Añadir</button>
+                  </div>
+                </form>
+
+                <div className="space-y-2">
+                  {todayMeals.length === 0 ? (
+                    <div className="bg-zinc-900 border border-dashed border-zinc-800 rounded-2xl p-6 text-center text-xs text-zinc-500">Sin comidas registradas para esta fecha.</div>
+                  ) : (
+                    todayMeals.map((m) => (
+                      <div key={m.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold uppercase text-amber-400">{m.type}</span>
+                            <span className="text-[10px] text-zinc-500">{m.time}</span>
+                          </div>
+                          <p className="text-sm font-semibold">{m.name}</p>
+                          <p className="text-[11px] text-zinc-400">{m.kcal} kcal · {m.protein}g proteína</p>
+                        </div>
+                        <button type="button" onClick={() => removeMeal(m.id)} className="text-zinc-500 hover:text-rose-400 p-1.5"><Icon name="Trash2" className="w-4 h-4" /></button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ======================= TAB: AJUSTES ======================= */}
+            {activeTab === 'ajustes' && (
+              <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-4">
+                <h3 className="text-base font-bold">Ajustes y Preferencias</h3>
+
+                <div>
+                  <label className="text-xs font-semibold text-zinc-400 block mb-2">Color de acento</label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {Object.entries(ACCENT_THEMES).map(([k, t]) => (
+                      <button key={k} type="button" onClick={() => setAccentKey(k)} className={`p-2 rounded-xl border text-xs font-semibold ${accentKey === k ? `${t.border} ${t.bgSoft} ${t.text}` : 'border-zinc-800 bg-zinc-950 text-zinc-400'}`}>
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-zinc-400 font-semibold">Unidad de peso</span>
+                    <select value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)} className="w-full h-10 px-3 rounded-xl bg-zinc-950 border border-zinc-800">
+                      <option value="kg">Kilogramos (kg)</option>
+                      <option value="lb">Libras (lb)</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400 font-semibold">Escala de esfuerzo</span>
+                    <select value={effortScale} onChange={(e) => setEffortScale(e.target.value)} className="w-full h-10 px-3 rounded-xl bg-zinc-950 border border-zinc-800">
+                      <option value="RPE">RPE (1-10)</option>
+                      <option value="RIR">RIR (reps en reserva)</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400 font-semibold">Descanso por defecto (s)</span>
+                    <input type="number" min="30" value={defaultRest} onChange={(e) => setDefaultRest(Number(e.target.value) || 90)} className="w-full h-10 px-3 rounded-xl bg-zinc-950 border border-zinc-800" />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400 font-semibold">Reducción por fatiga (%)</span>
+                    <input type="number" min="5" max="30" value={fatigueDropPct} onChange={(e) => setFatigueDropPct(Number(e.target.value) || 10)} className="w-full h-10 px-3 rounded-xl bg-zinc-950 border border-zinc-800" />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400 font-semibold">Meta Calorías (kcal)</span>
+                    <input type="number" min="800" value={calorieGoal} onChange={(e) => setCalorieGoal(Number(e.target.value) || 2200)} className="w-full h-10 px-3 rounded-xl bg-zinc-950 border border-zinc-800" />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400 font-semibold">Meta Proteína (g)</span>
+                    <input type="number" min="30" value={proteinGoal} onChange={(e) => setProteinGoal(Number(e.target.value) || 150)} className="w-full h-10 px-3 rounded-xl bg-zinc-950 border border-zinc-800" />
+                  </label>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-zinc-800 text-xs">
+                  <label className="flex items-center justify-between">
+                    <span>Iniciar cronómetro al marcar serie</span>
+                    <input type="checkbox" checked={autoStartTimer} onChange={(e) => setAutoStartTimer(e.target.checked)} className="w-4 h-4 accent-emerald-500" />
+                  </label>
+                  <label className="flex items-center justify-between">
+                    <span>Mostrar columna de esfuerzo ({effortScale})</span>
+                    <input type="checkbox" checked={showEffortCol} onChange={(e) => setShowEffortCol(e.target.checked)} className="w-4 h-4 accent-emerald-500" />
+                  </label>
+                </div>
+
+                <div className="pt-2 border-t border-zinc-800">
+                  <button type="button" onClick={resetAllData} className="w-full h-10 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold hover:bg-rose-500/25">
+                    Reiniciar todos los datos locales
+                  </button>
+                </div>
+              </div>
+            )}
+          </main>
+
+          <nav className="fixed bottom-0 inset-x-0 z-30 bg-zinc-950/95 backdrop-blur border-t border-zinc-800">
+            <div className="max-w-4xl mx-auto px-2 py-2 grid grid-cols-4 gap-1">
+              {[
+                { id: 'rutinas', label: 'Rutinas', icon: 'ListTodo' },
+                { id: 'gym', label: 'FitM', icon: 'Dumbbell' },
+                { id: 'comidas', label: 'Comidas', icon: 'Utensils' },
+                { id: 'ajustes', label: 'Ajustes', icon: 'Settings' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`py-2 rounded-xl flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition ${activeTab === tab.id ? `${accent.bgSoft} ${accent.text}` : 'text-zinc-500 hover:text-zinc-300'}`}
+                >
+                  <Icon name={tab.icon} className="w-4 h-4" />
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </div>
+          </nav>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
